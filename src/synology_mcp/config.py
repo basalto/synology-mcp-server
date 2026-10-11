@@ -1,18 +1,15 @@
 """Configuration management for the Synology MCP Server using Pydantic Settings."""
 
+from basalto_mcp import MCPBaseSettings
 from pydantic import Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
-class Settings(BaseSettings):
-    """Application settings loaded from environment variables and .env file."""
+class Settings(MCPBaseSettings):
+    """Application settings loaded from environment variables and .env file.
 
-    model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
-        case_sensitive=False,
-        extra="ignore",
-    )
+    Inherits ``.env`` loading, case-insensitivity, and the optional
+    ``mcp_auth_token`` (``MCP_AUTH_TOKEN``) from :class:`MCPBaseSettings`.
+    """
 
     synology_url: str = Field(
         default="http://192.168.1.93:5000",
@@ -36,12 +33,6 @@ class Settings(BaseSettings):
         default="6",
         description="SYNO.API.Auth version to use for login (6 is stable across DSM 6.2+ / 7.x)",
         validation_alias="SYNOLOGY_AUTH_VERSION",
-    )
-
-    mcp_auth_token: str | None = Field(
-        default=None,
-        description="Optional bearer token required on HTTP transports",
-        validation_alias="MCP_AUTH_TOKEN",
     )
 
     allow_write: bool = Field(

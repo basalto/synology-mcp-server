@@ -5,8 +5,8 @@ from __future__ import annotations
 import asyncio
 
 import pytest
+from basalto_mcp import StaticTokenAuth
 
-from synology_mcp.auth import StaticTokenAuth
 from synology_mcp.config import Settings
 
 
@@ -46,7 +46,11 @@ def test_settings_loads_validation_aliases(monkeypatch):
     assert s.mcp_auth_token == "tok"
 
 
-def test_settings_defaults():
+def test_settings_defaults(monkeypatch):
+    monkeypatch.delenv("SYNOLOGY_URL", raising=False)
+    monkeypatch.delenv("SYNOLOGY_AUTH_VERSION", raising=False)
+    monkeypatch.delenv("SYNOLOGY_REQUEST_TIMEOUT", raising=False)
+    monkeypatch.delenv("MCP_AUTH_TOKEN", raising=False)
     s = Settings(_env_file=None)
     assert s.synology_url == "http://192.168.1.93:5000"
     assert s.synology_auth_version == "6"
