@@ -47,6 +47,8 @@ class SynologyClient:
         self.auth_version = auth_version
         self.timeout = timeout
         self._sid: str | None = None
+        # Where SYNO.API.Auth lives: entry.cgi on DSM 7, auth.cgi on DSM 6 (asked once).
+        self._auth_cgi: str | None = None
         self._client = httpx.AsyncClient(timeout=timeout, verify=verify)
 
     async def __aenter__(self) -> SynologyClient:
@@ -70,7 +72,7 @@ class SynologyClient:
             return
         try:
             await self._client.get(
-                f"{self.base_url}/webapi/entry.cgi",
+                f"{self.base_url}/webapi/{await self._auth_path()}",
                 params={
                     "api": "SYNO.API.Auth",
                     "version": self.auth_version,
@@ -84,6 +86,25 @@ class SynologyClient:
         finally:
             self._sid = None
 
+    async def _auth_path(self) -> str:
+        """The CGI serving SYNO.API.Auth, from DSM's own API info; entry.cgi when it does not say."""
+        if self._auth_cgi is None:
+            try:
+                resp = await self._client.get(
+                    f"{self.base_url}/webapi/query.cgi",
+                    params={
+                        "api": "SYNO.API.Info",
+                        "version": "1",
+                        "method": "query",
+                        "query": "SYNO.API.Auth",
+                    },
+                )
+                info = (resp.json().get("data") or {}).get("SYNO.API.Auth") or {}
+                self._auth_cgi = info.get("path") or "entry.cgi"
+            except Exception:  # noqa: BLE001 - discovery is best-effort
+                self._auth_cgi = "entry.cgi"
+        return self._auth_cgi
+
     async def authenticate(self) -> str:
         """Log in to DSM and cache the session ID.
 
@@ -91,7 +112,7 @@ class SynologyClient:
             The session ID (sid).
         """
         resp = await self._client.get(
-            f"{self.base_url}/webapi/entry.cgi",
+            f"{self.base_url}/webapi/{await self._auth_path()}",
             params={
                 "api": "SYNO.API.Auth",
                 "version": self.auth_version,

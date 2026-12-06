@@ -91,6 +91,7 @@ async def test_request_carries_sid_param(client, mocker):
 
 async def test_request_reauths_on_119(client, mocker):
     client._sid = "stale"
+    client._auth_cgi = "entry.cgi"  # already asked DSM where SYNO.API.Auth lives
     mocker.patch.object(
         client._client,
         "get",
@@ -126,6 +127,7 @@ async def test_request_raises_on_other_error_codes(client, mocker):
 
 async def test_logout_clears_sid(client, mocker):
     client._sid = "abc123"
+    client._auth_cgi = "entry.cgi"  # already asked DSM where SYNO.API.Auth lives
     mocker.patch.object(client._client, "get", new=mocker.AsyncMock())
 
     await client.logout()
@@ -241,3 +243,45 @@ async def test_task_set_enable_params(client, mocker):
     assert params["api"] == "SYNO.Core.TaskScheduler"
     assert params["method"] == "set_enable" and params["version"] == "2"
     assert params["id"] == 6 and params["enabled"] is False
+
+
+async def test_authenticate_logs_in_where_dsm_says_the_auth_api_lives(client, mocker):
+    # DSM 6 (e.g. a DS213j) serves SYNO.API.Auth at auth.cgi, not entry.cgi.
+    info = _resp(
+        {"success": True, "data": {"SYNO.API.Auth": {"path": "auth.cgi", "maxVersion": 6}}}
+    )
+    login = _resp({"success": True, "data": {"sid": "abc123"}})
+    get = mocker.AsyncMock(side_effect=[info, login])
+    mocker.patch.object(client._client, "get", new=get)
+
+    await client.authenticate()
+
+    (query_url,), query = get.await_args_list[0]
+    assert query_url == "http://192.168.1.93:5000/webapi/query.cgi"
+    assert query["params"]["query"] == "SYNO.API.Auth"
+    (login_url,), _ = get.await_args_list[1]
+    assert login_url == "http://192.168.1.93:5000/webapi/auth.cgi"
+
+
+async def test_authenticate_asks_where_the_auth_api_lives_once(client, mocker):
+    info = _resp({"success": True, "data": {"SYNO.API.Auth": {"path": "auth.cgi"}}})
+    login = _resp({"success": True, "data": {"sid": "abc123"}})
+    get = mocker.AsyncMock(side_effect=[info, login, login])
+    mocker.patch.object(client._client, "get", new=get)
+
+    await client.authenticate()
+    await client.authenticate()
+
+    urls = [call.args[0] for call in get.await_args_list]
+    assert urls.count("http://192.168.1.93:5000/webapi/query.cgi") == 1
+
+
+async def test_authenticate_falls_back_to_entry_cgi_when_dsm_does_not_say(client, mocker):
+    get = mocker.AsyncMock(
+        side_effect=[_resp({"success": False}), _resp({"success": True, "data": {"sid": "s"}})]
+    )
+    mocker.patch.object(client._client, "get", new=get)
+
+    await client.authenticate()
+
+    assert get.await_args_list[1].args[0] == "http://192.168.1.93:5000/webapi/entry.cgi"

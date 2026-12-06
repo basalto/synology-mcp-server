@@ -1,7 +1,8 @@
 # Synology DSM MCP Server
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server exposing the
-Synology **DSM WebAPI** for the homelab's NAS3 (`192.168.1.93`).
+Synology **DSM WebAPI** for the homelab's NAS: NAS3 (`192.168.1.93`) by default, and any
+other NAS listed in `SYNOLOGY_TARGETS` (e.g. NAS2, `192.168.1.92`).
 
 Built with FastMCP, shipped as a Docker Swarm service (host networking, port
 `3101`), same pattern as the `pihole-mcp-server` and `unifi-mcp-server`.
@@ -33,9 +34,23 @@ mutate the NAS. This is deliberate (matches the proxmox-mcp read-only posture).
 | `SYNOLOGY_USERNAME` | — | DSM account (use a dedicated least-privilege account) |
 | `SYNOLOGY_PASSWORD` | — | DSM account password |
 | `SYNOLOGY_AUTH_VERSION` | `6` | `SYNO.API.Auth` version (6 stable across DSM 6.2+/7.x) |
+| `SYNOLOGY_NAME` | `nas3` | name of the NAS the four variables above describe: the default |
+| `SYNOLOGY_TARGETS` | `{}` | more NAS, by name, as JSON (see below) |
 | `MCP_AUTH_TOKEN` | *(unset)* | optional bearer token for the MCP endpoint itself |
 | `FASTMCP_TRANSPORT` | `stdio` | `streamable-http` when containerized |
 | `FASTMCP_PORT` | `3101` | HTTP listen port |
+
+## Several NAS
+
+One server talks to every NAS. The `SYNOLOGY_URL`/`USERNAME`/`PASSWORD` variables describe
+the default one (named by `SYNOLOGY_NAME`); `SYNOLOGY_TARGETS` adds more, one JSON object
+per NAS, each with its own least-privilege DSM account:
+
+    SYNOLOGY_TARGETS={"nas2": {"url": "http://192.168.1.92:5000", "username": "mcp-server", "password": "..."}}
+
+(`auth_version` per NAS is optional, default `6`.) Every tool takes an optional `nas`
+argument naming one; without it, the tool asks the default NAS. `list_nas` lists their names
+and URLs, never credentials. `SYNOLOGY_ALLOW_WRITE` applies to all of them.
 
 ## DSM API quirks (why the client is written the way it is)
 
