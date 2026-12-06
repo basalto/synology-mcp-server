@@ -1,7 +1,17 @@
 """Configuration management for the Synology MCP Server using Pydantic Settings."""
 
 from basalto_mcp import MCPBaseSettings
-from pydantic import Field
+from pydantic import BaseModel, Field
+
+
+class NasTarget(BaseModel):
+    """One NAS the server talks to: its DSM URL and the account to log in with."""
+
+    url: str = Field(description="DSM base URL (scheme://host:port, no trailing slash)")
+    username: str = ""
+    # Kept out of repr, so a logged target never shows it.
+    password: str = Field(default="", repr=False)
+    auth_version: str = "6"
 
 
 class Settings(MCPBaseSettings):
@@ -10,6 +20,22 @@ class Settings(MCPBaseSettings):
     Inherits ``.env`` loading, case-insensitivity, and the optional
     ``mcp_auth_token`` (``MCP_AUTH_TOKEN``) from :class:`MCPBaseSettings`.
     """
+
+    synology_name: str = Field(
+        default="nas3",
+        description="Name of the NAS that SYNOLOGY_URL/USERNAME/PASSWORD describe: the default for every tool",
+        validation_alias="SYNOLOGY_NAME",
+    )
+
+    synology_targets: dict[str, NasTarget] = Field(
+        default_factory=dict,
+        description=(
+            "More NAS, by name, as JSON: "
+            '{"nas2": {"url": "http://192.168.1.92:5000", "username": "...", "password": "..."}}. '
+            "Every tool takes a `nas` argument naming one; without it, the default (SYNOLOGY_NAME)."
+        ),
+        validation_alias="SYNOLOGY_TARGETS",
+    )
 
     synology_url: str = Field(
         default="http://192.168.1.93:5000",
@@ -55,3 +81,23 @@ class Settings(MCPBaseSettings):
         description="Log level (DEBUG, INFO, WARNING, ERROR)",
         validation_alias="SYNOLOGY_LOG_LEVEL",
     )
+
+    @property
+    def default_nas(self) -> str:
+        """The NAS a tool talks to when it is given none."""
+        return self.synology_name
+
+    def nas_targets(self) -> dict[str, NasTarget]:
+        """Every NAS by name: the default (the flat SYNOLOGY_* variables) first, then SYNOLOGY_TARGETS."""
+        if self.synology_name in self.synology_targets:
+            raise ValueError(
+                f"SYNOLOGY_TARGETS names {self.synology_name!r}, the default NAS (SYNOLOGY_NAME): "
+                "describe it with SYNOLOGY_URL/USERNAME/PASSWORD instead"
+            )
+        default = NasTarget(
+            url=self.synology_url,
+            username=self.synology_username,
+            password=self.synology_password,
+            auth_version=self.synology_auth_version,
+        )
+        return {self.synology_name: default, **self.synology_targets}
